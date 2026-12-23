@@ -32,23 +32,28 @@ jobs:
   
     - name: Build and push the Docker image
       run: |
+        set -euo pipefail
+
         USER_AGENT="velocity-docker/1.0.0 (@florke64@mastodon.social)"
-        
-        LATEST_VERSION=$(curl -s -H "User-Agent: $USER_AGENT" https://fill.papermc.io/v3/projects/velocity | \
-            jq -r '.versions | to_entries[0] | .value[0]')
-        LATEST_BUILD=$(curl -s -H "User-Agent: $USER_AGENT" https://fill.papermc.io/v3/projects/velocity/versions/${LATEST_VERSION}/builds | \
-            jq -r 'map(select(.channel == "STABLE")) | .[0] | .id')
 
-        if [ "$LATEST_BUILD" != "null" ]; then
-            echo "Found build $LATEST_BUILD for $LATEST_VERSION"
-        else
-            echo "An unexpected error has occured. Please check the logs."
-        fi
+        PROJECT_METADATA=$(curl --fail --location --silent --show-error --retry 3 \
+            --connect-timeout 10 --max-time 60 \
+            -H "User-Agent: $USER_AGENT" \
+            https://fill.papermc.io/v3/projects/velocity)
+        LATEST_VERSION=$(jq -er \
+            '[.versions[][] | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+(-SNAPSHOT)?$"))][0]' \
+            <<<"$PROJECT_METADATA")
 
-        VELOCITY_URL=$(curl -s -H "User-Agent: $USER_AGENT" https://fill.papermc.io/v3/projects/velocity/versions/${LATEST_VERSION}/builds | \
-            jq -r 'first(.[] | select(.channel == "STABLE") | .downloads."server:default".url) // "null"')
+        BUILDS=$(curl --fail --location --silent --show-error --retry 3 \
+            --connect-timeout 10 --max-time 60 \
+            -H "User-Agent: $USER_AGENT" \
+            "https://fill.papermc.io/v3/projects/velocity/versions/${LATEST_VERSION}/builds")
+        LATEST_BUILD_JSON=$(jq -er 'first(.[] | select(.channel == "STABLE"))' <<<"$BUILDS")
+        LATEST_BUILD=$(jq -er '.id' <<<"$LATEST_BUILD_JSON")
+        VELOCITY_URL=$(jq -er '.downloads["server:default"].url' <<<"$LATEST_BUILD_JSON")
+        SHA256=$(jq -er '.downloads["server:default"].checksums.sha256' <<<"$LATEST_BUILD_JSON")
 
-        SHA256=$(curl -s "$VELOCITY_URL" | sha256sum | cut -d' ' -f1)
+        echo "Found build $LATEST_BUILD for $LATEST_VERSION"
 
         # Output information
         echo "Velocity SHA256: $SHA256"

@@ -62,7 +62,9 @@ RUN echo "VELOCITY_URL: ${VELOCITY_URL}"
 RUN echo "SHA256: ${SHA256}"
 
 # Download and verify
-RUN wget -O /velocity.jar "${VELOCITY_URL}" && \
+RUN test -n "${VELOCITY_URL}" && test "${VELOCITY_URL}" != "null" && \
+    test -n "${SHA256}" && test "${SHA256}" != "null" && \
+    wget -O /velocity.jar "${VELOCITY_URL}" && \
     echo "${SHA256}  /velocity.jar" | sha256sum -c -
 
 RUN chmod +x /entrypoint.sh
